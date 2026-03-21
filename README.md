@@ -78,3 +78,40 @@ Job-Nexus/
 ├── reviewms/        # Review Microservice (Port 8083)
 ├── K8S/             # Kubernetes deployment manifests
 └── docker-compose.yml
+
+
+🚀 Getting StartedPrerequisitesJava 17+Maven 3.8+Docker & Docker ComposeMinikube / kubectl (Optional, for K8s deployment)Running with Docker Compose (Recommended)This approach spins up the databases, RabbitMQ, Zipkin, and all Spring Boot applications automatically.Bash# 1. Clone the repository
+git clone [https://github.com/your-username/job-nexus.git](https://github.com/your-username/job-nexus.git)
+cd job-nexus
+
+# 2. Build and start all containers
+docker-compose up -d --build
+
+# 3. Verify running containers
+docker ps
+API Gateway: http://localhost:8084Eureka Dashboard: http://localhost:8761Zipkin UI: http://localhost:9411pgAdmin: http://localhost:5050Running on Kubernetes (K8s)Make sure Minikube is running (minikube start).Bash# Apply ConfigMaps, Secrets, and Volumes first
+kubectl apply -f K8S/services/postgres/
+kubectl apply -f K8S/services/rabbitmq/
+kubectl apply -f K8S/services/zipkin/
+
+# Apply Deployments and Services
+kubectl apply -f K8S/bootstrap/company/
+kubectl apply -f K8S/bootstrap/job/
+kubectl apply -f K8S/bootstrap/review/
+
+# Check pod status
+kubectl get pods
+Running Locally (Manual)If you wish to run the services via your IDE, you must start them in this specific order:Start PostgreSQL, RabbitMQ, and Zipkin locally (or via standalone docker containers).Start ConfigServer.Start service-reg (Eureka).Start the infrastructure services (companyms, reviewms, jobms).Start gateway.🔌 API DocumentationAll API requests should be routed through the API Gateway at http://localhost:8084.1. Jobs API (/jobs)MethodEndpointDescriptionGET/jobsRetrieve all jobsGET/jobs/{id}Retrieve a specific job (Includes Company & Review data)POST/jobsCreate a new jobPUT/jobs/{id}Update an existing jobDELETE/jobs/{id}Delete a jobSample POST Payload:JSON{
+  "title": "Java Backend Developer",
+  "description": "Looking for a Spring Boot expert.",
+  "minSalary": "80000",
+  "maxSalary": "120000",
+  "location": "Agra",
+  "companyId": 1
+}
+2. Companies API (/companies)MethodEndpointDescriptionGET/companiesRetrieve all companiesGET/companies/{id}Retrieve a specific companyPOST/companiesCreate a new company3. Reviews API (/reviews)MethodEndpointDescriptionGET/reviews?companyId={id}Retrieve all reviews for a companyPOST/reviews?companyId={id}Create a review for a companySample POST Payload:JSON{
+  "title": "Great Place to Work",
+  "description": "Excellent work-life balance and learning opportunities.",
+  "rating": 4.5
+}
+🛡️ Resilience & Fault ToleranceThe jobms (Job Microservice) relies heavily on the companyms and reviewms. To prevent cascading failures, Resilience4j is implemented:Circuit Breaker: If the Company or Review service goes down, the Circuit Breaker opens, returning a default fallback response (e.g., "Company details temporarily unavailable") instead of crashing the Job service.Rate Limiter: Restricts the number of API calls made to downstream services within a specific timeframe.🤝 Inter-Service CommunicationSynchronous (OpenFeign): jobms uses Feign Clients to synchronously fetch company details and reviews when a user requests a specific job profile.Asynchronous (RabbitMQ): When a user posts a new review via reviewms, it asynchronously publishes a ReviewMessage to a RabbitMQ exchange. The companyms consumes this message and automatically recalculates the average rating for that company in the background.
